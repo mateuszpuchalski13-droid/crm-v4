@@ -1,0 +1,281 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SALES_DIRECTOR
+  MANAGER
+  SALESPERSON
+  INSTALLATION_COORDINATOR
+  FINANCE
+  SUBSIDIES
+  WAREHOUSE
+  SERVICE
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  AUDIT_SCHEDULED
+  OFFER_SENT
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum ProjectStatus {
+  CONTRACT_SIGNED
+  WAITING_FOR_DEPOSIT
+  WAITING_FOR_GOODS
+  WAITING_FOR_INSTALLATION_DATE
+  INSTALLATION_SCHEDULED
+  INSTALLATION_IN_PROGRESS
+  INSTALLED
+  WAITING_FOR_DOCUMENTS
+  WAITING_FOR_FINAL_PAYMENT
+  OSD_SUBMITTED
+  SUBSIDY_SUBMITTED
+  CLOSED
+  CANCELLED
+}
+
+enum ProductType {
+  PV
+  ENERGY_STORAGE
+  HEAT_PUMP
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum InstallationStatus {
+  TO_SCHEDULE
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  COMPLAINT
+  CANCELLED
+}
+
+enum DocumentType {
+  CONTRACT
+  OFFER
+  ACCEPTANCE_PROTOCOL
+  PHOTOS
+  OSD
+  PSP
+  SUBSIDY
+  INVOICE
+  OTHER
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  firstName String
+  lastName  String
+  email     String   @unique
+  phone     String?
+  role      Role     @default(SALESPERSON)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  leads     Lead[]   @relation("LeadAssignee")
+  salesProjects Project[] @relation("SalespersonProjects")
+  coordinatedProjects Project[] @relation("CoordinatorProjects")
+  uploadedDocuments Document[]
+  tasks Task[]
+}
+
+model Lead {
+  id         String     @id @default(cuid())
+  source     String
+  firstName  String
+  lastName   String?
+  phone      String
+  email      String?
+  status     LeadStatus @default(NEW)
+  notes      String?
+  assignedToId String?
+  assignedTo User? @relation("LeadAssignee", fields: [assignedToId], references: [id])
+  client     Client?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Client {
+  id        String   @id @default(cuid())
+  leadId    String?  @unique
+  lead      Lead?    @relation(fields: [leadId], references: [id])
+  firstName String
+  lastName  String?
+  peselNip  String?
+  phone     String
+  email     String?
+  address   String?
+  city      String?
+  postalCode String?
+  projects  Project[]
+  createdAt DateTime @default(now())
+}
+
+model Project {
+  id        String @id @default(cuid())
+  clientId  String
+  client    Client @relation(fields: [clientId], references: [id])
+  salespersonId String?
+  salesperson User? @relation("SalespersonProjects", fields: [salespersonId], references: [id])
+  coordinatorId String?
+  coordinator User? @relation("CoordinatorProjects", fields: [coordinatorId], references: [id])
+  status ProjectStatus @default(CONTRACT_SIGNED)
+  contractDate DateTime?
+  installationAddress String
+  plannedInstallationDate DateTime?
+  totalGross Decimal @default(0)
+  items ProjectItem[]
+  advancePayments AdvancePayment[]
+  finalPayments FinalPayment[]
+  installations Installation[]
+  checklist ProjectChecklist?
+  documents Document[]
+  subsidies Subsidy[]
+  tasks Task[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Product {
+  id String @id @default(cuid())
+  type ProductType
+  name String
+  manufacturer String?
+  priceNet Decimal
+  items ProjectItem[]
+}
+
+model ProjectItem {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id])
+  productId String
+  product Product @relation(fields: [productId], references: [id])
+  quantity Int @default(1)
+  price Decimal
+}
+
+model AdvancePayment {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id])
+  amount Decimal
+  dueDate DateTime?
+  paidDate DateTime?
+  status PaymentStatus @default(PENDING)
+}
+
+model FinalPayment {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id])
+  amount Decimal
+  dueDate DateTime?
+  paidDate DateTime?
+  status PaymentStatus @default(PENDING)
+}
+
+model InstallationTeam {
+  id String @id @default(cuid())
+  name String
+  leader String?
+  phone String?
+  installations Installation[]
+}
+
+model Installation {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id])
+  teamId String?
+  team InstallationTeam? @relation(fields: [teamId], references: [id])
+  scheduledDate DateTime?
+  completedDate DateTime?
+  status InstallationStatus @default(TO_SCHEDULE)
+  notes String?
+}
+
+model ProjectChecklist {
+  id String @id @default(cuid())
+  projectId String @unique
+  project Project @relation(fields: [projectId], references: [id])
+  depositPaid Boolean @default(false)
+  depositPaidAt DateTime?
+  goodsOrdered Boolean @default(false)
+  goodsOrderedAt DateTime?
+  goodsDelivered Boolean @default(false)
+  goodsDeliveredAt DateTime?
+  installationScheduled Boolean @default(false)
+  installationScheduledAt DateTime?
+  installationCompleted Boolean @default(false)
+  installationCompletedAt DateTime?
+  acceptanceProtocolSigned Boolean @default(false)
+  acceptanceProtocolSignedAt DateTime?
+  finalPaymentReceived Boolean @default(false)
+  finalPaymentReceivedAt DateTime?
+  osdSubmitted Boolean @default(false)
+  osdSubmittedAt DateTime?
+  pspSubmitted Boolean @default(false)
+  pspSubmittedAt DateTime?
+  subsidySubmitted Boolean @default(false)
+  subsidySubmittedAt DateTime?
+}
+
+model Document {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id])
+  type DocumentType
+  fileUrl String
+  uploadedById String?
+  uploadedBy User? @relation(fields: [uploadedById], references: [id])
+  uploadedAt DateTime @default(now())
+}
+
+model Subsidy {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id])
+  programName String
+  applicationNumber String?
+  status String @default("DO_ZLOZENIA")
+  submittedAt DateTime?
+  approvedAt DateTime?
+}
+
+model Task {
+  id String @id @default(cuid())
+  projectId String?
+  project Project? @relation(fields: [projectId], references: [id])
+  assignedToId String?
+  assignedTo User? @relation(fields: [assignedToId], references: [id])
+  title String
+  description String?
+  dueDate DateTime?
+  status TaskStatus @default(OPEN)
+  createdAt DateTime @default(now())
+}
